@@ -15,17 +15,15 @@ def parse_line(line): #starts a function definition, takes one input, line
     """Takes one raw line of text. Then returns a dictionar (dict) of its fields, or  none if the line has been determine that it should be skipped.""" #this function's docstring
     if len(line) < 80:
         return None #ends the function, hands the value back (just skips the line)
-    if line[14].islower():
+    if line[14] in "svr":
         return None #if the line is flagged, we skip it, as it would mess with the rest of the parser
     off = 0 if line[15].isdigit() else 1 #detects if there's a line shift
+    if line[77+off:80+off] == "309" and line[31+off].isdigit():
+        return None
 
     ra_str = line[32+off:44+off].strip() #where the RA normally lives
-    fmt = "standard"
-    if not _ra_hours_ok(ra_str): #if there are impossible hours, it will try the layout with the long date.
-        ra_str = line[35+off:43+off].strip()
-        fmt = "long_date"
-        if not _ra_hours_ok(ra_str): #still impossible means unreadable.
-            return None
+    if not _ra_hours_ok(ra_str):
+        return None
     dec_str = line[44+off:56+off].strip()
     if coord_issues(ra_str, dec_str):
         return None
@@ -35,7 +33,7 @@ def parse_line(line): #starts a function definition, takes one input, line
         "date_str": line[15+off:32+off].strip(), #This line and the following three all do the same, but for other values
         "ra_str":   ra_str,
         "dec_str":  dec_str,
-        "fmt":      fmt,
+        "mag_str":  line[65+off:70+off].strip(),
         "obscode":  line[77+off:80+off], #observatory code, for the last three columns
 
     } #end of return
@@ -65,7 +63,7 @@ def census_itf(path):
     stats = {"parsed": 0, "skipped": 0, "bad_ra": 0}
     with open(path) as f:
         for line in f:
-            rec = parse_line(line.rstrip("/n")) #parses the line, after stripping it of spaces and removing invisible end character
+            rec = parse_line(line.rstrip("\n")) #parses the line, after stripping it of spaces and removing invisible end character
             if rec is None:
                 stats["skipped"] += 1
                 continue
@@ -91,6 +89,7 @@ def to_numeric(df): #It converts ra_str and dec_str
     out["ra_deg"]  = coords.ra.deg
     out["dec_deg"] = coords.dec.deg
     out["time"]    = df["date_str"].apply(_parse_date)
+    out["mag"] = pd.to_numeric(df["mag_str"], errors="coerce")
     return out
 
 def parse_itf_numeric(path, batch_size=500000, keep=None): #path has the caller tell us which file to read. both batch size and keep have defaults, so they're not required. 
@@ -159,6 +158,7 @@ def parse_itf_to_parts(path, out_dir, batch_size=500_000, keep=None):
             if keep:
                 df = df[keep]
             df.to_parquet(f"{out_dir}/part_{part:03d}.parquet")
+            total += len(df)
         return total
 
 def ra_to_degrees(ra_text): #starts a function, ra_text is whatever the function gets "handed"
