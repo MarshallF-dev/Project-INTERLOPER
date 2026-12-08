@@ -1,0 +1,5 @@
+1d21b0f Mon Sep 21 21:40:28 2026 -0400
+3777c3777
+<       rval += elem.ecc / 2.;
+---
+>       if( !is_interstellar) rval += elem.ecc / 2.;
